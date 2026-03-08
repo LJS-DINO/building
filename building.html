@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>멸망한 세계의 건물주</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #1a1a1a; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; user-select: none; touch-action: none; }
+        canvas { display: block; width: 100vw; height: 100vh; }
+
+        #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; }
+
+        /* 상단 상태창 */
+        #top-bar { background: rgba(10, 10, 20, 0.85); padding: 10px 15px; display: flex; flex-direction: column; gap: 8px; border-bottom: 2px solid #555; pointer-events: auto; }
+        .status-row { display: flex; justify-content: space-between; align-items: center; }
+        .owner-title { color: #f39c12; font-weight: 900; font-size: 16px; text-shadow: 0 0 5px #f39c12; }
+        .level-badge { background: #3498db; color: white; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: bold; margin-left: 5px; }
+        .exp-bar { width: 100px; height: 8px; background: #333; border-radius: 4px; overflow: hidden; display: inline-block; margin-left: 10px; vertical-align: middle; }
+        .exp-fill { height: 100%; background: #2ecc71; width: 0%; transition: width 0.3s; }
+        .owner-stats { color: #aaa; font-size: 13px; display: flex; gap: 10px; }
+        .stat-highlight { color: #fff; font-weight: bold; }
+        
+        .resource-group { display: flex; gap: 12px; color: #fff; font-size: 13px; font-weight: bold; flex-wrap: wrap; }
+        .res-item { display: flex; align-items: center; gap: 4px; }
+        .res-icon { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+        
+        /* 보유 골드 강조 */
+        .gold-display { background: rgba(255, 215, 0, 0.2); border: 1px solid #ffd700; padding: 4px 10px; border-radius: 15px; font-weight: 900; font-size: 15px; color: #ffd700; display: flex; align-items: center; gap: 5px; box-shadow: 0 0 8px rgba(255, 215, 0, 0.4); }
+
+        .icon-money { background: #ffd700; box-shadow: 0 0 5px #ffd700; }
+        .icon-wood { background: #8b5a2b; }
+        .icon-stone { background: #808080; }
+        .icon-dirt { background: #cd853f; }
+
+        .btn-shop { background: #e74c3c; color: white; border: none; padding: 6px 12px; border-radius: 5px; font-weight: bold; cursor: pointer; box-shadow: 0 0 10px rgba(231, 76, 60, 0.5); }
+
+        /* 층 조절 UI */
+        #level-controls { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 10px; pointer-events: auto; }
+        .lvl-btn { background: rgba(0,0,0,0.7); color: white; border: 2px solid #555; border-radius: 10px; padding: 10px; font-weight: bold; cursor: pointer; text-align: center; }
+        .lvl-btn:active { background: #f39c12; }
+        #current-lvl-display { background: rgba(52, 152, 219, 0.9); color: white; padding: 10px; border-radius: 10px; font-weight: bold; text-align: center; text-shadow: 0 0 5px #000; }
+
+        /* 하단 액션 메뉴 */
+        #bottom-bar-wrapper { background: rgba(0, 0, 0, 0.8); border-top: 2px solid #555; pointer-events: auto; display: flex; align-items: center; padding: 10px; }
+        #bottom-bar { display: flex; gap: 8px; overflow-x: auto; flex-grow: 1; padding-bottom: 5px; scrollbar-width: none; }
+        #bottom-bar::-webkit-scrollbar { display: none; }
+
+        .action-btn { background: #333; color: white; border: 2px solid #555; border-radius: 8px; padding: 8px; font-weight: bold; cursor: pointer; display: flex; flex-direction: column; align-items: center; min-width: 65px; flex-shrink: 0; transition: all 0.2s; }
+        .action-btn.active { background: #2e8b57; border-color: #3cb371; box-shadow: 0 0 10px rgba(60, 179, 113, 0.5); }
+        .action-btn span.cost { font-size: 10px; color: #ddd; margin-top: 4px; }
+        .action-btn span.inv { font-size: 10px; color: #f39c12; margin-top: 2px; }
+        .action-btn.locked { opacity: 0.5; filter: grayscale(100%); cursor: not-allowed; }
+
+        #rotate-btn { background: #3498db; color: white; border: none; border-radius: 8px; padding: 15px 10px; font-weight: bold; margin-left: 10px; cursor: pointer; display: none; min-width: 50px; }
+
+        /* 토스트 및 모달 */
+        #toast-container { position: absolute; top: 20%; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 10px; align-items: center; z-index: 50; }
+        .toast { background: rgba(200, 50, 50, 0.9); color: white; padding: 10px 20px; border-radius: 20px; font-weight: bold; font-size: 14px; opacity: 1; transition: opacity 0.5s; }
+        .toast.success { background: rgba(46, 139, 87, 0.9); }
+        .toast.info { background: rgba(52, 152, 219, 0.9); }
+        .toast.levelup { background: rgba(243, 156, 18, 0.9); box-shadow: 0 0 15px #f39c12; }
+        
+        .floating-text { position: absolute; color: #ffd700; font-weight: 900; font-size: 18px; text-shadow: 0 0 5px #000; pointer-events: none; animation: floatUp 1.0s ease-out forwards; z-index: 40; }
+        @keyframes floatUp { 0% { transform: translateY(0) scale(1); opacity: 1; } 100% { transform: translateY(-40px) scale(1.2); opacity: 0; } }
+
+        .modal-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(10, 10, 10, 0.9); display: none; flex-direction: column; align-items: center; justify-content: center; pointer-events: auto; z-index: 100; }
+        .modal-box { background: #222; border: 2px solid #555; border-radius: 10px; padding: 20px; width: 90%; max-width: 450px; color: white; text-align: center; box-sizing: border-box; }
+        .modal-box h2 { color: #f39c12; margin-top: 0; }
+        .close-btn { background: #e74c3c; color: white; border: none; padding: 10px 20px; border-radius: 5px; cursor: pointer; font-weight: bold; margin-top: 15px; }
+
+        .shop-tabs { display: flex; gap: 5px; margin-bottom: 15px; overflow-x: auto; }
+        .shop-tab { flex: 1; padding: 8px; background: #333; color: white; border: none; cursor: pointer; font-weight: bold; border-radius: 5px; min-width: 70px;}
+        .shop-tab.active { background: #f39c12; color: #000; }
+        .shop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-height: 250px; overflow-y: auto; padding-right: 5px; }
+        .shop-item { background: #111; border: 1px solid #444; padding: 10px; border-radius: 5px; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+        .shop-item span { font-size: 13px; font-weight: bold; }
+        .shop-item p { font-size: 11px; color: #aaa; margin: 0; text-align: center; }
+        .shop-item button { background: #2ecc71; color: white; border: none; padding: 6px; border-radius: 3px; cursor: pointer; font-weight: bold; width: 100%; }
+
+    </style>
+</head>
+<body>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <div id="ui-layer">
+        <div id="top-bar">
+            <div class="status-row">
+                <div>
+                    <span class="owner-title">🏢 아포칼립스 건물주</span>
+                    <span class="level-badge" id="val-level">Lv.1</span>
+                    <div class="exp-bar"><div class="exp-fill" id="val-exp-fill"></div></div>
+                </div>
+                <button class="btn-shop" onclick="openShop()">🛒 상점 / 인력</button>
+            </div>
+            <div class="status-row">
+                <div class="gold-display">💰 보유 골드: <span id="val-money">200</span>원</div>
+                <div class="owner-stats">
+                    <span>방(입주): <span id="val-tenants" class="stat-highlight">0</span>명</span>
+                    <span>월세: <span id="val-rent-yield" class="stat-highlight">0</span>원/초</span>
+                </div>
+            </div>
+            <div class="resource-group">
+                <div class="res-item" title="동쪽(나무) 구역"><span class="res-icon icon-wood"></span> <span id="val-wood">50</span></div>
+                <div class="res-item" title="서쪽(돌) 구역"><span class="res-icon icon-stone"></span> <span id="val-stone">50</span></div>
+                <div class="res-item" title="남쪽(진흙) 구역"><span class="res-icon icon-dirt"></span> <span id="val-dirt">50</span></div>
+            </div>
+        </div>
+
+        <div id="level-controls">
+            <button class="lvl-btn" onclick="changeLevel(1)">🔼<br>위층</button>
+            <div id="current-lvl-display">1 층</div>
+            <button class="lvl-btn" onclick="changeLevel(-1)">🔽<br>아래</button>
+        </div>
+
+        <div id="toast-container"></div>
+
+        <div id="bottom-bar-wrapper">
+            <div id="bottom-bar">
+                <button class="action-btn active" id="btn-gather" onclick="setMode('gather')">
+                    👆 선택/채집
+                    <span class="cost">여러번 터치</span>
+                </button>
+                <button class="action-btn" id="btn-floor" onclick="setMode('floor')">
+                    🟫 바닥
+                    <span class="cost">나무5 흙5</span>
+                </button>
+                <button class="action-btn" id="btn-wall" onclick="setMode('wall')">
+                    🧱 나무벽
+                    <span class="cost">나무10</span>
+                </button>
+                <button class="action-btn locked" id="btn-wall2" onclick="if(gs.level>=2) setMode('wall2')">
+                    🧱 돌벽(Lv2)
+                    <span class="cost">돌15</span>
+                </button>
+                <button class="action-btn" id="btn-door" onclick="setMode('door')">
+                    🚪 문
+                    <span class="cost">나무15</span>
+                </button>
+                <button class="action-btn" id="btn-roof" onclick="setMode('roof')">
+                    🔲 평지붕
+                    <span class="cost">나무10 흙5</span>
+                </button>
+                <!-- 가구 메뉴 -->
+                <button class="action-btn" id="btn-bed1" onclick="setMode('bed1')">
+                    🛏️ 낡은침대
+                    <span class="inv" id="inv-bed1">보유: 0</span>
+                </button>
+                <button class="action-btn" id="btn-desk1" onclick="setMode('desk1')">
+                    🪑 낡은책상
+                    <span class="inv" id="inv-desk1">보유: 0</span>
+                </button>
+                <button class="action-btn locked" id="btn-bed2" onclick="if(gs.level>=2) setMode('bed2')">
+                    🛏️ 고급침대
+                    <span class="inv" id="inv-bed2">보유: 0</span>
+                </button>
+            </div>
+            <button id="rotate-btn" onclick="rotatePreview()">회전<br>↻</button>
+        </div>
+    </div>
+
+    <!-- 인트로 모달 -->
+    <div id="intro-modal" class="modal-overlay" style="display: flex;">
+        <div class="modal-box">
+            <h2>멸망한 세계의 건물주</h2>
+            <p style="color:#ccc; font-size:14px; line-height:1.6;">
+                <strong>[주요 업데이트 내역]</strong><br>
+                1. <strong>채집량 증가</strong>: 나무/돌/진흙 클릭 시마다 <strong>3개씩 획득</strong>합니다!<br>
+                2. <strong>입주민 이사</strong>: 방이 완성되면 조그마한 <strong>입주민이 걸어와서 거주</strong>합니다.<br>
+                3. <strong>일꾼 시스템 완벽화</strong>: 일꾼은 <strong>5분 작업 후 5분 휴식</strong>의 사이클을 가집니다.<br>
+                4. <strong>가구 시야 보호</strong>: 방을 클릭하여 내부를 볼 때 <strong>가구는 투명해지지 않아 잘 보입니다</strong>.<br>
+                5. <strong>아포칼립스 지형 추가</strong>: 허공이 아닌 황량한 흙바닥 맵이 구현되었습니다.
+            </p>
+            <button class="close-btn" onclick="document.getElementById('intro-modal').style.display='none'; init();">시작하기 (자원 지원됨)</button>
+        </div>
+    </div>
+
+    <!-- 상점 모달 -->
+    <div id="shop-modal" class="modal-overlay">
+        <div class="modal-box" style="max-width: 500px;">
+            <h2>블랙마켓 상점</h2>
+            <div class="shop-tabs">
+                <button class="shop-tab active" onclick="switchShopTab('mat')">건축 자재</button>
+                <button class="shop-tab" onclick="switchShopTab('furn')">가구 상점</button>
+                <button class="shop-tab" onclick="switchShopTab('worker')">인력 사무소</button>
+            </div>
+            <div id="shop-mat" class="shop-grid">
+                <div class="shop-item"><span>나무 x20</span><button onclick="buyItem('wood', 50, 20)">50원 구매</button></div>
+                <div class="shop-item"><span>돌 x20</span><button onclick="buyItem('stone', 50, 20)">50원 구매</button></div>
+                <div class="shop-item"><span>진흙 x20</span><button onclick="buyItem('dirt', 50, 20)">50원 구매</button></div>
+            </div>
+            <div id="shop-furn" class="shop-grid" style="display: none;">
+                <div class="shop-item"><span>🛏️ 낡은 침대</span><p>배치 시 월세 +2</p><button onclick="buyFurn('bed1', 0, 1)">무료 구매</button></div>
+                <div class="shop-item"><span>🪑 낡은 책상</span><p>배치 시 월세 +2</p><button onclick="buyFurn('desk1', 0, 1)">무료 구매</button></div>
+                <div class="shop-item"><span>🛏️ 고급 침대 (Lv.2)</span><p>배치 시 월세 +10</p><button id="shop-btn-bed2" onclick="buyFurn('bed2', 300, 1)">300원 구매</button></div>
+                <div class="shop-item"><span>🪑 고급 책상 (Lv.2)</span><p>배치 시 월세 +10</p><button id="shop-btn-desk2" onclick="buyFurn('desk2', 300, 1)">300원 구매</button></div>
+            </div>
+            <div id="shop-worker" class="shop-grid" style="display: none;">
+                <div class="shop-item"><span>🪓 목수 고용</span><p>5분 벌목 / 5분 휴식</p><button onclick="hireWorker('wood')">100원 고용</button></div>
+                <div class="shop-item"><span>⛏️ 광부 고용</span><p>5분 채광 / 5분 휴식</p><button onclick="hireWorker('stone')">150원 고용</button></div>
+                <div class="shop-item"><span>삽 인부 고용</span><p>5분 채집 / 5분 휴식</p><button onclick="hireWorker('dirt')">100원 고용</button></div>
+            </div>
+            <button class="close-btn" onclick="document.getElementById('shop-modal').style.display='none';">닫기</button>
+        </div>
+    </div>
+
+    <script>
+        // --- 게임 핵심 상태 ---
+        const gs = {
+            money: 200, wood: 50, stone: 50, dirt: 50,
+            level: 1, exp: 0,
+            workers: [],
+            tenants: [], // 입주민 NPC 배열
+            rentBonus: 0, // 가구 배치로 인한 추가 월세
+            inv: { bed1: 0, desk1: 0, bed2: 0, desk2: 0 }
+        };
+
+        const costs = {
+            floor: { wood: 5, dirt: 5 },
+            wall:  { wood: 10 },
+            wall2: { stone: 15 },
+            door:  { wood: 15 },
+            roof:  { wood: 10, dirt: 5 }
+        };
+
+        const LVL_HEIGHT = 1.2; 
+        let currentLevel = 0; 
+
+        // 건축 데이터
+        const gridData = {
+            floors: new Map(), 
+            wallsH: new Map(), 
+            wallsV: new Map(), 
+            doorsH: new Map(),
+            doorsV: new Map(),
+            roofs: new Map(),  
+            rooms: []          
+        };
+
+        let currentMode = 'gather'; 
+        let furnRotation = 0; 
+
+        // --- Three.js 변수 ---
+        let scene, camera, renderer, controls, raycaster, mouse;
+        let gridHelper, plane;
+        let previewMesh = null;
+        let debrisObjects = []; 
+
+        // 재질 정의
+        const matFloor = new THREE.MeshLambertMaterial({ color: 0x8b5a2b });
+        const matRoomFloor = new THREE.MeshLambertMaterial({ color: 0xc19a6b });
+        const matWall1 = new THREE.MeshLambertMaterial({ color: 0x6e5c47 }); 
+        const matWall2 = new THREE.MeshLambertMaterial({ color: 0x888888 }); 
+        const matDoor = new THREE.MeshLambertMaterial({ color: 0x4a3b2c });
+        const matRoof = new THREE.MeshLambertMaterial({ color: 0x555555 }); // 평지붕 색상
+        
+        // 가구 재질
+        const matBed1 = new THREE.MeshLambertMaterial({ color: 0x88aa88 });
+        const matDesk1 = new THREE.MeshLambertMaterial({ color: 0x886644 });
+        const matBed2 = new THREE.MeshLambertMaterial({ color: 0xdd5555 }); // 고급
+
+        const matPrevG = new THREE.MeshBasicMaterial({ color: 0x00ff00, opacity: 0.5, transparent: true });
+        const matPrevR = new THREE.MeshBasicMaterial({ color: 0xff0000, opacity: 0.5, transparent: true });
+
+        // 지오메트리
+        const geoFloor = new THREE.BoxGeometry(1, 0.1, 1);
+        const geoWall = new THREE.BoxGeometry(1.05, LVL_HEIGHT, 0.15);
+        const geoDoor = new THREE.BoxGeometry(0.8, LVL_HEIGHT * 0.8, 0.2);
+        const geoRoof = new THREE.BoxGeometry(1.05, 0.15, 1.05); // 평지붕 (살짝 튀어나옴)
+        
+        // 가구 지오메트리
+        const geoBed1 = new THREE.BoxGeometry(0.8, 0.2, 0.9);
+        const geoDesk1 = new THREE.BoxGeometry(0.7, 0.4, 0.5);
+        const geoBed2 = new THREE.BoxGeometry(0.85, 0.3, 0.95);
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x1a1a2e);
+            scene.fog = new THREE.Fog(0x1a1a2e, 5, 40);
+
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(8, 12, 10);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            document.body.appendChild(renderer.domElement);
+
+            const ambient = new THREE.AmbientLight(0xffffff, 0.7);
+            scene.add(ambient);
+            const dirLight = new THREE.DirectionalLight(0xffddaa, 0.6);
+            dirLight.position.set(10, 20, 10);
+            scene.add(dirLight);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.maxPolarAngle = Math.PI / 2 - 0.05;
+
+            // 아포칼립스 지형(배경 흙바닥) 추가
+            const groundGeo = new THREE.PlaneGeometry(100, 100);
+            const groundMat = new THREE.MeshLambertMaterial({ color: 0x2e2b26 }); // 어두운 흙색
+            const visualGround = new THREE.Mesh(groundGeo, groundMat);
+            visualGround.rotation.x = -Math.PI / 2;
+            visualGround.position.y = -0.05; // 겹침 방지
+            scene.add(visualGround);
+
+            createZones();
+
+            gridHelper = new THREE.GridHelper(16, 16, 0x444444, 0x222233);
+            scene.add(gridHelper);
+
+            const planeGeo = new THREE.PlaneGeometry(16, 16);
+            plane = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ visible: false }));
+            plane.rotation.x = -Math.PI / 2;
+            scene.add(plane);
+
+            raycaster = new THREE.Raycaster();
+            mouse = new THREE.Vector2();
+
+            window.addEventListener('pointermove', onPointerMove);
+            window.addEventListener('pointerdown', onPointerDown);
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            initResources();
+            setInterval(collectRent, 1000);
+            
+            updateUI();
+            animate();
+        }
+
+        // --- 맵 및 다중 클릭 자원 생성 ---
+        function createZones() {
+            const pWood = new THREE.Mesh(new THREE.PlaneGeometry(4, 16), new THREE.MeshBasicMaterial({color: 0x2d4c1e, transparent: true, opacity: 0.15}));
+            pWood.rotation.x = -Math.PI/2; pWood.position.set(6, 0.01, 0); scene.add(pWood);
+            const pStone = new THREE.Mesh(new THREE.PlaneGeometry(4, 16), new THREE.MeshBasicMaterial({color: 0x555555, transparent: true, opacity: 0.15}));
+            pStone.rotation.x = -Math.PI/2; pStone.position.set(-6, 0.01, 0); scene.add(pStone);
+            const pDirt = new THREE.Mesh(new THREE.PlaneGeometry(8, 4), new THREE.MeshBasicMaterial({color: 0x5c4033, transparent: true, opacity: 0.15}));
+            pDirt.rotation.x = -Math.PI/2; pDirt.position.set(0, 0.01, 6); scene.add(pDirt);
+        }
+
+        function initResources() {
+            for(let i=0; i<10; i++) createResource('wood', 4.5 + Math.random() * 3, -7.5 + Math.random() * 15);
+            for(let i=0; i<10; i++) createResource('stone', -7.5 + Math.random() * 3, -7.5 + Math.random() * 15);
+            for(let i=0; i<8; i++) createResource('dirt', -3.5 + Math.random() * 7, 4.5 + Math.random() * 3);
+        }
+
+        function createResource(type, px, pz) {
+            let mesh;
+            // 타격 횟수 설정 (나무 20, 돌 30, 진흙 20)
+            let maxClicks = type === 'stone' ? 30 : 20; 
+            let getAmount = 3; // 한 번 클릭 시 획득량 3
+            
+            if (type === 'wood') {
+                mesh = new THREE.Group();
+                const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.15, 0.6, 8), new THREE.MeshLambertMaterial({color: 0x5c4033}));
+                trunk.position.y = 0.3;
+                const leaves = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.0, 8), new THREE.MeshLambertMaterial({color: 0x2e8b57}));
+                leaves.position.y = 0.9;
+                mesh.add(trunk); mesh.add(leaves);
+                
+                const resData = { isResource: true, type: 'wood', amount: getAmount, clicksLeft: maxClicks, maxClicks: maxClicks, parentGroup: mesh, spawnInfo: {x:px, z:pz, type: 'wood'} };
+                trunk.userData = resData; leaves.userData = resData;
+                debrisObjects.push(trunk, leaves);
+            } else if (type === 'stone') {
+                mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.4), new THREE.MeshLambertMaterial({color: 0x777777}));
+                mesh.position.y = 0.4;
+                mesh.userData = { isResource: true, type: 'stone', amount: getAmount, clicksLeft: maxClicks, maxClicks: maxClicks, spawnInfo: {x:px, z:pz, type: 'stone'} };
+                debrisObjects.push(mesh);
+            } else {
+                mesh = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 8), new THREE.MeshLambertMaterial({color: 0x8b4513}));
+                mesh.scale.set(1, 0.4, 1);
+                mesh.position.y = 0.1;
+                mesh.userData = { isResource: true, type: 'dirt', amount: getAmount, clicksLeft: maxClicks, maxClicks: maxClicks, spawnInfo: {x:px, z:pz, type: 'dirt'} };
+                debrisObjects.push(mesh);
+            }
+            
+            mesh.position.x = px; mesh.position.z = pz;
+            
+            if(type === 'wood') {
+                mesh.children[0].userData.spawnInfo.mesh = mesh;
+                mesh.children[1].userData.spawnInfo.mesh = mesh;
+            } else {
+                mesh.userData.spawnInfo.mesh = mesh;
+            }
+            scene.add(mesh);
+        }
+
+        // --- 5분(300,000ms) 리스폰 로직 ---
+        function respawnResource(spawnInfo) {
+            const tx = Math.floor(spawnInfo.x);
+            const tz = Math.floor(spawnInfo.z);
+            let isBlocked = false;
+            
+            for(let lvl=0; lvl<=10; lvl++) {
+                if(gridData.floors.has(`${tx},${lvl},${tz}`)) isBlocked = true;
+            }
+            
+            if (!isBlocked) {
+                // 클릭수 원상복구 및 크기 복구
+                const mesh = spawnInfo.mesh;
+                mesh.scale.setScalar(1);
+                if (spawnInfo.type === 'wood') {
+                    mesh.children[0].userData.clicksLeft = mesh.children[0].userData.maxClicks;
+                    mesh.children[1].userData.clicksLeft = mesh.children[1].userData.maxClicks;
+                    debrisObjects.push(mesh.children[0], mesh.children[1]);
+                } else {
+                    mesh.userData.clicksLeft = mesh.userData.maxClicks;
+                    debrisObjects.push(mesh);
+                }
+                scene.add(mesh);
+            }
+        }
+
+        // --- 층 조절 ---
+        function changeLevel(delta) {
+            currentLevel += delta;
+            if (currentLevel < 0) currentLevel = 0;
+            if (currentLevel > 10) currentLevel = 10;
+            
+            document.getElementById('current-lvl-display').innerText = `${currentLevel + 1} 층`;
+            const h = currentLevel * LVL_HEIGHT;
+            gridHelper.position.y = h;
+            plane.position.y = h;
+            
+            if(previewMesh) updatePreview(getPlacementData(mouseIntersectionPoint));
+        }
+
+        let mouseIntersectionPoint = new THREE.Vector3();
+        function getIntersect(event) {
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+
+            if (currentMode === 'gather') {
+                const allInteractables = [...debrisObjects];
+                gridData.rooms.forEach(r => allInteractables.push(...r.meshes));
+                return raycaster.intersectObjects(allInteractables)[0];
+            }
+            return raycaster.intersectObjects([plane])[0];
+        }
+
+        // --- 배치 좌표 계산 (가구 포함) ---
+        function getPlacementData(point) {
+            if(!point) return null;
+            mouseIntersectionPoint.copy(point);
+            const tx = Math.floor(point.x);
+            const tz = Math.floor(point.z);
+            const localX = point.x - tx;
+            const localZ = point.z - tz;
+
+            let pos = new THREE.Vector3();
+            let rot = 0;
+            let isValid = true;
+            let buildKey = "";
+            let wallType = ""; 
+
+            const baseY = currentLevel * LVL_HEIGHT;
+            const isFurn = currentMode.startsWith('bed') || currentMode.startsWith('desk');
+
+            if (currentMode === 'floor' || isFurn) {
+                let yOff = currentMode === 'floor' ? 0.05 : 0.2;
+                pos.set(tx + 0.5, baseY + yOff, tz + 0.5);
+                buildKey = `${tx},${currentLevel},${tz}`;
+                
+                if (currentMode === 'floor' && gridData.floors.has(buildKey)) isValid = false;
+                if (isFurn) {
+                    if (!gridData.floors.has(buildKey)) isValid = false; // 바닥 필수
+                    rot = furnRotation;
+                }
+            } 
+            else if (currentMode === 'roof') {
+                pos.set(tx + 0.5, baseY + LVL_HEIGHT, tz + 0.5); 
+                buildKey = `${tx},${currentLevel},${tz}`;
+                if(gridData.roofs.has(buildKey)) isValid = false;
+            }
+            else if (currentMode === 'wall' || currentMode === 'wall2' || currentMode === 'door') {
+                const distN = localZ, distS = 1 - localZ, distW = localX, distE = 1 - localX;
+                const min = Math.min(distN, distS, distW, distE);
+
+                pos.y = baseY + (LVL_HEIGHT / 2); 
+                
+                if (min === distN) { pos.x = tx + 0.5; pos.z = tz; rot = 0; buildKey = `${tx},${currentLevel},${tz-1}`; wallType = 'H'; }
+                else if (min === distS) { pos.x = tx + 0.5; pos.z = tz + 1; rot = 0; buildKey = `${tx},${currentLevel},${tz}`; wallType = 'H'; }
+                else if (min === distW) { pos.x = tx; pos.z = tz + 0.5; rot = Math.PI/2; buildKey = `${tx-1},${currentLevel},${tz}`; wallType = 'V'; }
+                else if (min === distE) { pos.x = tx + 1; pos.z = tz + 0.5; rot = Math.PI/2; buildKey = `${tx},${currentLevel},${tz}`; wallType = 'V'; }
+                
+                if (currentMode === 'door' && rot !== 0) rot += furnRotation; 
+
+                const isWallH = gridData.wallsH.has(buildKey) || gridData.doorsH.has(buildKey);
+                const isWallV = gridData.wallsV.has(buildKey) || gridData.doorsV.has(buildKey);
+                if (wallType === 'H' && isWallH) isValid = false;
+                if (wallType === 'V' && isWallV) isValid = false;
+            }
+
+            return { tx, tz, lvl: currentLevel, pos, rot, isValid, buildKey, wallType };
+        }
+
+        function onPointerMove(event) {
+            if (currentMode === 'gather') { if(previewMesh) { scene.remove(previewMesh); previewMesh = null; } return; }
+            const hit = getIntersect(event);
+            if (hit) updatePreview(getPlacementData(hit.point));
+            else if (previewMesh) previewMesh.visible = false;
+        }
+
+        function updatePreview(data) {
+            if(!data) return;
+            if (!previewMesh || previewMesh.userData.mode !== currentMode) {
+                if(previewMesh) scene.remove(previewMesh);
+                let geo, mat = matPrevG;
+                if(currentMode==='floor') geo = geoFloor;
+                else if(currentMode==='roof') geo = geoRoof;
+                else if(currentMode==='door') geo = geoDoor;
+                else if(currentMode==='bed1') geo = geoBed1;
+                else if(currentMode==='desk1') geo = geoDesk1;
+                else if(currentMode==='bed2') geo = geoBed2;
+                else geo = geoWall;
+
+                previewMesh = new THREE.Mesh(geo, mat);
+                previewMesh.userData.mode = currentMode;
+                scene.add(previewMesh);
+            }
+            previewMesh.visible = true;
+            previewMesh.position.copy(data.pos);
+            previewMesh.rotation.y = data.rot;
+            previewMesh.material = (data.isValid && canAfford(currentMode)) ? matPrevG : matPrevR;
+        }
+
+        function onPointerDown(event) {
+            if (event.target.closest('#top-bar') || event.target.closest('#bottom-bar-wrapper') || event.target.closest('#level-controls') || event.target.closest('.modal-overlay')) return;
+
+            const hit = getIntersect(event);
+            if (!hit) return;
+
+            if (currentMode === 'gather') {
+                const obj = hit.object;
+                
+                // 다중 타격 자원 채집
+                if (obj.userData.isResource) {
+                    const data = obj.userData;
+                    data.clicksLeft--;
+                    gs[data.type] += data.amount;
+                    
+                    showFloatingText(`+${data.amount}`, mouseIntersectionPoint.x, mouseIntersectionPoint.y + 1, mouseIntersectionPoint.z);
+                    
+                    const targetMesh = data.parentGroup || obj;
+                    
+                    // 클릭할 때마다 크기 살짝 줄어듦
+                    let scaleRatio = 0.5 + 0.5 * (data.clicksLeft / data.maxClicks);
+                    targetMesh.scale.set(scaleRatio, scaleRatio, scaleRatio);
+
+                    // 횟수 소진 시 파괴 및 5분 리스폰
+                    if (data.clicksLeft <= 0) {
+                        scene.remove(targetMesh);
+                        debrisObjects = debrisObjects.filter(d => {
+                            if (data.type === 'wood') return d !== targetMesh.children[0] && d !== targetMesh.children[1];
+                            return d !== targetMesh;
+                        });
+                        setTimeout(() => respawnResource(data.spawnInfo), 300000); 
+                    }
+                    updateUI();
+
+                } else if (obj.userData.room) {
+                    // 방 내부 투명화 (가구는 투명화 제외)
+                    const room = obj.userData.room;
+                    room.isTransparent = !room.isTransparent;
+                    room.meshes.forEach(m => {
+                        // 바닥과 가구(bed, desk 등)는 투명하게 하지 않음
+                        if (m.userData.type !== 'floor' && !m.userData.type.startsWith('bed') && !m.userData.type.startsWith('desk')) {
+                            m.material.transparent = true;
+                            m.material.opacity = room.isTransparent ? 0.2 : 1.0;
+                        }
+                    });
+                }
+            } else {
+                const data = getPlacementData(hit.point);
+                if(data.isValid) tryBuild(data);
+            }
+        }
+
+        function tryBuild(data) {
+            if (!canAfford(currentMode)) { showToast("재화/가구가 부족합니다.", "error"); return; }
+
+            // 가구 설치 로직
+            const isFurn = currentMode.startsWith('bed') || currentMode.startsWith('desk');
+            if (isFurn) {
+                gs.inv[currentMode]--;
+                if(currentMode === 'bed1' || currentMode === 'desk1') gs.rentBonus += 2;
+                else if(currentMode === 'bed2' || currentMode === 'desk2') gs.rentBonus += 10;
+                showToast("가구 배치 완료! 월세 상승", "success");
+            } else {
+                const cost = costs[currentMode];
+                if(cost.wood) gs.wood -= cost.wood;
+                if(cost.stone) gs.stone -= cost.stone;
+                if(cost.dirt) gs.dirt -= cost.dirt;
+            }
+
+            let geo, mat, type = currentMode;
+            if(currentMode==='floor') { geo = geoFloor; mat = matFloor.clone(); }
+            else if(currentMode==='wall') { geo = geoWall; mat = matWall1.clone(); }
+            else if(currentMode==='wall2') { geo = geoWall; mat = matWall2.clone(); type = 'wall'; }
+            else if(currentMode==='door') { geo = geoDoor; mat = matDoor.clone(); }
+            else if(currentMode==='roof') { geo = geoRoof; mat = matRoof.clone(); }
+            else if(currentMode==='bed1') { geo = geoBed1; mat = matBed1.clone(); }
+            else if(currentMode==='desk1') { geo = geoDesk1; mat = matDesk1.clone(); }
+            else if(currentMode==='bed2') { geo = geoBed2; mat = matBed2.clone(); }
+
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.copy(data.pos);
+            mesh.rotation.y = data.rot;
+            mesh.userData = { type, key: data.buildKey, lvl: data.lvl };
+            scene.add(mesh);
+
+            if (type === 'floor') gridData.floors.set(data.buildKey, mesh);
+            else if (type === 'roof') gridData.roofs.set(data.buildKey, mesh);
+            else if (!isFurn) {
+                if (type === 'door') {
+                    if (data.wallType === 'H') gridData.doorsH.set(data.buildKey, mesh);
+                    else gridData.doorsV.set(data.buildKey, mesh);
+                } else {
+                    if (data.wallType === 'H') gridData.wallsH.set(data.buildKey, mesh);
+                    else gridData.wallsV.set(data.buildKey, mesh);
+                }
+            }
+            
+            // 가구일 경우 방 메쉬 그룹에 추가 (하지만 투명화에선 제외되도록 위에서 설정됨)
+            if (isFurn) {
+                const floorMesh = gridData.floors.get(data.buildKey);
+                if (floorMesh && floorMesh.userData.room) {
+                    floorMesh.userData.room.meshes.push(mesh);
+                    mesh.userData.room = floorMesh.userData.room;
+                }
+            }
+
+            if (!isFurn) addExp(10); 
+            updateUI();
+            if (!isFurn) checkRooms(); 
+        }
+
+        // --- 정교한 방(부분 완성) 탐색 알고리즘 ---
+        function checkRooms() {
+            let newRooms = 0;
+            const L = currentLevel;
+            
+            const unassignedFloors = [];
+            for (let [key, mesh] of gridData.floors.entries()) {
+                const [x, l, z] = key.split(',').map(Number);
+                if (l === L && !mesh.userData.room) unassignedFloors.push(key);
+            }
+
+            const visited = new Set();
+            
+            for (let startKey of unassignedFloors) {
+                if (visited.has(startKey)) continue;
+                
+                const group = [];
+                const queue = [startKey];
+                visited.add(startKey);
+                
+                let isClosed = true, doorCount = 0, hasRoof = true, roomMeshes = [];
+                
+                // BFS로 벽/문이 가로막지 않은 바닥 타일만 탐색
+                while(queue.length > 0) {
+                    const curr = queue.shift();
+                    group.push(curr);
+                    const [cx, cl, cz] = curr.split(',').map(Number);
+                    
+                    roomMeshes.push(gridData.floors.get(curr));
+                    
+                    // 지붕 체크
+                    if (gridData.roofs.has(curr)) roomMeshes.push(gridData.roofs.get(curr));
+                    else if (gridData.floors.has(`${cx},${cl+1},${cz}`)) {} // 윗층 바닥
+                    else { hasRoof = false; }
+                    
+                    const dirs = [
+                        { nx: cx, nz: cz-1, edge: `${cx},${cl},${cz-1}`, type: 'H' },
+                        { nx: cx, nz: cz+1, edge: `${cx},${cl},${cz}`, type: 'H' },
+                        { nx: cx-1, nz: cz, edge: `${cx-1},${cl},${cz}`, type: 'V' },
+                        { nx: cx+1, nz: cz, edge: `${cx},${cl},${cz}`, type: 'V' }
+                    ];
+
+                    for (let d of dirs) {
+                        let hasWall = false, hasDoor = false;
+
+                        if (d.type === 'H') {
+                            if (gridData.wallsH.has(d.edge)) { hasWall = true; roomMeshes.push(gridData.wallsH.get(d.edge)); }
+                            if (gridData.doorsH.has(d.edge)) { hasDoor = true; roomMeshes.push(gridData.doorsH.get(d.edge)); doorCount++; }
+                        } else {
+                            if (gridData.wallsV.has(d.edge)) { hasWall = true; roomMeshes.push(gridData.wallsV.get(d.edge)); }
+                            if (gridData.doorsV.has(d.edge)) { hasDoor = true; roomMeshes.push(gridData.doorsV.get(d.edge)); doorCount++; }
+                        }
+
+                        // 벽이나 문이 없다면 길이 열려있음!
+                        if (!hasWall && !hasDoor) {
+                            const nKey = `${d.nx},${cl},${d.nz}`;
+                            if (gridData.floors.has(nKey)) {
+                                if (!visited.has(nKey)) {
+                                    if (gridData.floors.get(nKey).userData.room) {
+                                        isClosed = false; // 이미 완성된 다른 방과 벽 없이 맞닿음 (오류/누수)
+                                    } else {
+                                        visited.add(nKey); queue.push(nKey);
+                                    }
+                                }
+                            } else {
+                                isClosed = false; // 바닥조차 없음 (외부로 누수됨)
+                            }
+                        }
+                    }
+                }
+                
+                // 완벽하게 닫혀있는 공간 묶음이면 방 완성!
+                if (isClosed && hasRoof && doorCount > 0) {
+                    const roomObj = { meshes: [...new Set(roomMeshes)], isTransparent: false };
+                    gridData.rooms.push(roomObj);
+                    
+                    let floorFound = false;
+                    let targetX = 0, targetY = 0, targetZ = 0;
+
+                    roomObj.meshes.forEach(m => {
+                        m.userData.room = roomObj;
+                        if (m.userData.type === 'floor') {
+                            m.material.color.setHex(0xc19a6b); 
+                            if (!floorFound) {
+                                targetX = m.position.x; targetY = m.position.y; targetZ = m.position.z;
+                                floorFound = true;
+                            }
+                        }
+                    });
+                    newRooms++;
+                    addExp(50); 
+                    
+                    // 입주민 소환!
+                    if (floorFound) spawnTenant(targetX, targetY, targetZ);
+                }
+            }
+
+            if (newRooms > 0) {
+                showToast(`✨ 새로운 방 완성! 입주민 증가`, "success");
+                updateUI();
+            }
+        }
+
+        // --- 입주민(Tenant) 시스템 ---
+        function spawnTenant(x, y, z) {
+            const mesh = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.4, 8), new THREE.MeshLambertMaterial({color: Math.random() * 0xffffff}));
+            body.position.y = 0.2;
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), new THREE.MeshLambertMaterial({color: 0xffe0bd}));
+            head.position.y = 0.55;
+            mesh.add(body); mesh.add(head);
+
+            // 맵 바깥에서 생성되어 방 중앙으로 걸어오게 함
+            mesh.position.set(0, y, 15);
+            scene.add(mesh);
+
+            gs.tenants.push({ mesh, target: {x, y, z}, state: 'moving' });
+        }
+
+        function animateTenants() {
+            gs.tenants.forEach(t => {
+                if (t.state === 'moving') {
+                    const speed = 0.03;
+                    const dx = t.target.x - t.mesh.position.x;
+                    const dz = t.target.z - t.mesh.position.z;
+                    const dist = Math.sqrt(dx*dx + dz*dz);
+                    if (dist < 0.2) {
+                        t.state = 'idle';
+                        t.mesh.position.x = t.target.x;
+                        t.mesh.position.z = t.target.z;
+                    } else {
+                        t.mesh.position.x += (dx/dist) * speed;
+                        t.mesh.position.z += (dz/dist) * speed;
+                        // 걷는 느낌 (통통 튀기)
+                        t.mesh.position.y = t.target.y + Math.abs(Math.sin(Date.now() * 0.01)) * 0.1;
+                    }
+                } else if (t.state === 'idle') {
+                    // 방 내부에서 소소하게 배회하기
+                    if (Math.random() < 0.005) {
+                        t.target.x = t.mesh.position.x + (Math.random() - 0.5) * 0.5;
+                        t.target.z = t.mesh.position.z + (Math.random() - 0.5) * 0.5;
+                        t.state = 'moving';
+                    }
+                }
+            });
+        }
+
+
+        // --- 월세 및 일꾼 자동화 시스템 ---
+        function collectRent() {
+            const rooms = gridData.rooms.length;
+            if (rooms > 0) {
+                const yieldAmt = (rooms * 5) + gs.rentBonus;
+                gs.money += yieldAmt;
+                
+                if(Math.random() > 0.4) {
+                    const rndRoom = gridData.rooms[Math.floor(Math.random() * rooms)];
+                    const fMesh = rndRoom.meshes.find(m => m.userData.type === 'floor');
+                    if(fMesh) showFloatingText(`+${yieldAmt}원`, fMesh.position.x, fMesh.position.y + 1.5, fMesh.position.z);
+                }
+                updateUI();
+            }
+        }
+
+        function hireWorker(type) {
+            const price = type === 'stone' ? 150 : 100;
+            if (gs.money >= price) {
+                gs.money -= price;
+                
+                const col = type === 'wood' ? 0x2d4c1e : (type === 'stone' ? 0x777777 : 0x5c4033);
+                const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.25, 0.4, 4, 8), new THREE.MeshLambertMaterial({color: col}));
+                mesh.position.set(0, 0.5, 0);
+                scene.add(mesh);
+                
+                const target = type === 'wood' ? {x:6, z:0} : (type === 'stone' ? {x:-6, z:0} : {x:0, z:6});
+                gs.workers.push({ mesh, type, target, state: 'going', timer: 0, lastGather: 0 });
+                
+                showToast("일꾼 고용 완료!", "success");
+                updateUI();
+            } else {
+                showToast("자금이 부족합니다.", "error");
+            }
+        }
+
+        function animateWorkers() {
+            const now = Date.now();
+            gs.workers.forEach(w => {
+                const speed = 0.05;
+                if (w.state === 'going') {
+                    const dx = w.target.x - w.mesh.position.x;
+                    const dz = w.target.z - w.mesh.position.z;
+                    const dist = Math.sqrt(dx*dx + dz*dz);
+                    
+                    if (dist < 0.5) {
+                        w.state = 'working';
+                        w.timer = now + 300000; // 5분(30만ms) 작업
+                        w.lastGather = now;
+                        showFloatingText("작업 시작!", w.mesh.position.x, 1.5, w.mesh.position.z);
+                    } else {
+                        w.mesh.position.x += (dx/dist) * speed;
+                        w.mesh.position.z += (dz/dist) * speed;
+                    }
+                } else if (w.state === 'working') {
+                    if (now > w.timer) {
+                        w.state = 'returning';
+                        showFloatingText("휴식하러 감", w.mesh.position.x, 1.5, w.mesh.position.z);
+                    } else if (now - w.lastGather > 5000) { // 5초마다 자원 10 획득
+                        w.lastGather = now;
+                        gs[w.type] += 10;
+                        showFloatingText(`+10 ${getKo(w.type)}`, w.mesh.position.x, 1.5, w.mesh.position.z);
+                        updateUI();
+                    }
+                } else if (w.state === 'returning') {
+                    const dest = {x:0, z:0}; // 중앙 휴식 장소
+                    const dx = dest.x - w.mesh.position.x;
+                    const dz = dest.z - w.mesh.position.z;
+                    const dist = Math.sqrt(dx*dx + dz*dz);
+                    
+                    if (dist < 0.5) {
+                        w.state = 'resting';
+                        w.timer = now + 300000; // 5분(30만ms) 휴식
+                        showFloatingText("휴식 시작!", 0, 1.5, 0);
+                    } else {
+                        w.mesh.position.x += (dx/dist) * speed;
+                        w.mesh.position.z += (dz/dist) * speed;
+                    }
+                } else if (w.state === 'resting') {
+                    if (now > w.timer) {
+                        w.state = 'going';
+                        showFloatingText("다시 일하러 감", 0, 1.5, 0);
+                    }
+                }
+            });
+        }
+
+        // --- 레벨 및 UI ---
+        function addExp(amt) {
+            gs.exp += amt;
+            const reqExp = gs.level * 100;
+            if (gs.exp >= reqExp) {
+                gs.exp -= reqExp;
+                gs.level++;
+                showToast(`🎉 레벨 업! Lv.${gs.level}`, "levelup");
+                
+                if (gs.level >= 2) {
+                    document.getElementById('btn-wall2').classList.remove('locked');
+                    document.getElementById('btn-bed2').classList.remove('locked');
+                    document.getElementById('shop-btn-bed2').innerText = "300원 구매";
+                    document.getElementById('shop-btn-desk2').innerText = "300원 구매";
+                    showToast("단단한 돌벽과 고급 가구가 해금되었습니다!", "info");
+                }
+            }
+            updateUI();
+        }
+
+        function updateUI() {
+            document.getElementById('val-money').innerText = gs.money;
+            document.getElementById('val-wood').innerText = gs.wood;
+            document.getElementById('val-stone').innerText = gs.stone;
+            document.getElementById('val-dirt').innerText = gs.dirt;
+            
+            document.getElementById('val-level').innerText = `Lv.${gs.level}`;
+            const reqExp = gs.level * 100;
+            document.getElementById('val-exp-fill').style.width = `${(gs.exp / reqExp) * 100}%`;
+
+            const rooms = gridData.rooms.length;
+            document.getElementById('val-tenants').innerText = rooms; 
+            document.getElementById('val-rent-yield').innerText = rooms > 0 ? (rooms * 5 + gs.rentBonus) : 0;
+            
+            // 가구 인벤토리 갱신
+            document.getElementById('inv-bed1').innerText = `보유: ${gs.inv.bed1}`;
+            document.getElementById('inv-desk1').innerText = `보유: ${gs.inv.desk1}`;
+            document.getElementById('inv-bed2').innerText = `보유: ${gs.inv.bed2}`;
+        }
+
+        // --- 상점 & 유틸 ---
+        function openShop() { document.getElementById('shop-modal').style.display = 'flex'; }
+        function switchShopTab(tab) {
+            document.querySelectorAll('.shop-tab').forEach(b => b.classList.remove('active'));
+            event.target.classList.add('active');
+            document.getElementById('shop-mat').style.display = tab === 'mat' ? 'grid' : 'none';
+            document.getElementById('shop-furn').style.display = tab === 'furn' ? 'grid' : 'none';
+            document.getElementById('shop-worker').style.display = tab === 'worker' ? 'grid' : 'none';
+        }
+        
+        function buyItem(type, price, amt) {
+            if (gs.money >= price) { gs.money -= price; gs[type] += amt; showToast("구매 완료!", "success"); updateUI(); } 
+            else showToast("자금이 부족합니다.", "error");
+        }
+        
+        function buyFurn(type, price, amt) {
+            if (price > 0 && gs.level < 2) { showToast("레벨 2에 해금됩니다.", "error"); return; }
+            if (gs.money >= price) { gs.money -= price; gs.inv[type] += amt; showToast("가구 획득 완료!", "success"); updateUI(); } 
+            else showToast("자금이 부족합니다.", "error");
+        }
+
+        function canAfford(mode) {
+            if(mode.startsWith('bed') || mode.startsWith('desk')) return gs.inv[mode] > 0;
+            const c = costs[mode];
+            if(!c) return true;
+            return gs.wood >= (c.wood||0) && gs.stone >= (c.stone||0) && gs.dirt >= (c.dirt||0);
+        }
+
+        function setMode(mode) {
+            if ((mode === 'wall2' || mode === 'bed2') && gs.level < 2) { showToast("레벨 2에 해금됩니다.", "error"); return; }
+            currentMode = mode;
+            document.querySelectorAll('.action-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById(`btn-${mode}`).classList.add('active');
+            
+            document.getElementById('rotate-btn').style.display = (mode==='door' || mode.startsWith('bed') || mode.startsWith('desk')) ? 'block' : 'none';
+            if(previewMesh) { scene.remove(previewMesh); previewMesh = null; }
+        }
+
+        function rotatePreview() {
+            furnRotation += Math.PI / 2;
+            if (previewMesh) previewMesh.rotation.y += Math.PI / 2;
+        }
+
+        function showToast(msg, type = '') {
+            const container = document.getElementById('toast-container');
+            const t = document.createElement('div');
+            t.className = `toast ${type}`; t.innerText = msg;
+            container.appendChild(t);
+            setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 500); }, 2500);
+        }
+        function getKo(t) { const n = { wood: '나무', stone: '돌', dirt: '진흙' }; return n[t] || t; }
+        function showFloatingText(txt, x, y, z) {
+            const pos = new THREE.Vector3(x, y, z); pos.project(camera);
+            const div = document.createElement('div'); div.className = 'floating-text'; div.innerText = txt;
+            div.style.left = `${(pos.x * .5 + .5) * window.innerWidth}px`; div.style.top = `${(pos.y * -.5 + .5) * window.innerHeight}px`;
+            document.body.appendChild(div); setTimeout(() => div.remove(), 1000);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if (controls) controls.update();
+            animateWorkers();
+            animateTenants(); // 입주민 애니메이션 추가
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>
